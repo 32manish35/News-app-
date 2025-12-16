@@ -1,65 +1,66 @@
 import { useState, useEffect } from 'react'
 import axios from 'axios'
-import { requestPermission, onMessageListener } from './firebase'
 import './App.css'
 
-// 1. New GNews API Key and Base URL
-const GNEWS_API_KEY = "c96288f39eb6e6a4a6ca641da8973572";
-const GNEWS_BASE_URL = `/api/top-headlines`;
+// --- CONFIGURATION ---
+// 1. API KEY: Uses the environment variable if available, otherwise falls back to the hardcoded key.
+const API_KEY = import.meta.env.VITE_GNEWS_KEY || "c96288f39eb6e6a4a6ca641da8973572";
+
+// 2. BASE URL LOGIC: 
+// If running on Localhost, use the full URL directly.
+// If running on Netlify (Production), use the '/api' proxy to avoid CORS errors.
+const isLocal = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
+const GNEWS_BASE_URL = isLocal 
+  ? "https://gnews.io/api/v4/top-headlines" 
+  : "/api/top-headlines";
 
 function App() {
-  // 1. STATE: Holds the news articles
   const [articles, setArticles] = useState([])
-  
-  // NOTE: GNews categories are different. Changed to 'general' as a starting point.
-  const [category, setCategory] = useState("general") 
-  
-  // 2. STATE: Holds saved articles (Loads from browser memory)
+  const [category, setCategory] = useState("general")
+  const [view, setView] = useState("home") 
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState(null)
+
+  // Load Saved Articles from Local Storage safely
   const [saved, setSaved] = useState(() => {
-    const localData = localStorage.getItem('mySavedNews')
-    return localData ? JSON.parse(localData) : []
+    try {
+      const localData = localStorage.getItem('mySavedNews')
+      return localData ? JSON.parse(localData) : []
+    } catch (e) {
+      console.error("Error parsing saved news:", e);
+      return [];
+    }
   })
 
-  // 3. STATE: Toggles between 'Home' and 'Saved' view
-  const [view, setView] = useState("home") 
-
-  // --- EFFECT 1: NOTIFICATIONS (No change needed) ---
-  useEffect(() => {
-    requestPermission(); // Ask user for permission
-
-    onMessageListener().then((payload) => {
-      console.log("Message received: ", payload);
-      alert(`🔔 New Notification: ${payload.notification.title}`);
-    });
-  }, []);
-
-  // ---------------------------------------------------------------------
-  // --- EFFECT 2: FETCH NEWS (UPDATED FOR GNEWS) ---
-  // ---------------------------------------------------------------------
+  // --- EFFECT: FETCH NEWS ---
   useEffect(() => {
     const fetchNews = async () => {
+      if (view === 'favorites') return; 
+
+      setLoading(true);
+      setError(null);
+
       try {
-        // ⚠️ CHANGE 1: Switched from NewsAPI URL to GNews URL and parameters
         const response = await axios.get(
-          `${GNEWS_BASE_URL}?category=${category}&lang=en&apikey=${GNEWS_API_KEY}&max=15` // max=15 to get a decent number
+          `${GNEWS_BASE_URL}?category=${category}&lang=en&apikey=${API_KEY}&max=15`
         )
-        
-        // GNews uses 'articles', so setArticles should still work!
-        setArticles(response.data.articles) 
-      } catch (error) {
-        console.error("Error fetching news:", error)
-        alert(`Error: Could not fetch news. Check GNews limits (100 daily). Details: ${error.message}`);
+        setArticles(response.data.articles)
+      } catch (err) {
+        console.error("Fetch error:", err)
+        setError("Could not load news. Check API limits or internet connection.")
+      } finally {
+        setLoading(false);
       }
     }
     fetchNews()
-  }, [category])
+  }, [category, view])
 
-  // --- EFFECT 3: SAVE TO LOCAL STORAGE (No change needed) ---
+  // --- EFFECT: SAVE PERSISTENCE ---
   useEffect(() => {
     localStorage.setItem('mySavedNews', JSON.stringify(saved))
   }, [saved])
 
-  // --- HELPER: ADD/REMOVE SAVED (No change needed) ---
+  // --- HELPER: TOGGLE SAVE ---
   const toggleSave = (article) => {
     const isAlreadySaved = saved.some(item => item.title === article.title)
     if (isAlreadySaved) {
@@ -69,66 +70,100 @@ function App() {
     }
   }
 
+  // --- RENDER ---
   return (
     <div className="app-container">
-      <header>
-        <h1>🗞️ The Good News Feed</h1>
-        
-        {/* Navigation Buttons */}
-        <div className="nav-buttons">
+      {/* HEADER */}
+      <header className="app-header">
+        <div className="header-content">
+          <h1>🗞️ The Daily Feed</h1>
+          <nav className="nav-buttons">
             <button 
-              className={view === 'home' ? 'active' : ''} 
+              className={view === 'home' ? 'nav-btn active' : 'nav-btn'} 
               onClick={() => setView("home")}>
               🏠 Home
             </button>
             <button 
-              className={view === 'favorites' ? 'active' : ''} 
+              className={view === 'favorites' ? 'nav-btn active' : 'nav-btn'} 
               onClick={() => setView("favorites")}>
-              ❤️ Saved ({saved.length})
+              ❤️ Saved <span className="badge">{saved.length}</span>
             </button>
+          </nav>
         </div>
 
-        {/* Categories (Updated Categories for GNews) */}
+        {/* CATEGORY FILTERS */}
         {view === 'home' && (
-          <div className="filters">
-            {/* ⚠️ CHANGE 2: GNews uses different category names */}
-            <button onClick={() => setCategory("science")}>Science</button>
-            <button onClick={() => setCategory("health")}>Health</button>
-            <button onClick={() => setCategory("technology")}>Technology</button>
-            <button onClick={() => setCategory("business")}>Business</button>
-            <button onClick={() => setCategory("sports")}>Sports</button>
+          <div className="category-scroll">
+            <div className="filters">
+              {['general', 'technology', 'business', 'science', 'health', 'sports', 'entertainment'].map(cat => (
+                <button 
+                  key={cat}
+                  className={category === cat ? 'filter-btn active' : 'filter-btn'}
+                  onClick={() => setCategory(cat)}>
+                  {cat.charAt(0).toUpperCase() + cat.slice(1)}
+                </button>
+              ))}
+            </div>
           </div>
         )}
       </header>
 
-      {/* News Grid */}
-      <div className="news-grid">
+      {/* MAIN CONTENT GRID */}
+      <main className="news-grid">
+        
+        {/* Loading State */}
+        {loading && <div className="status-msg">Loading latest headlines...</div>}
+        
+        {/* Error State */}
+        {error && <div className="status-msg error">{error}</div>}
+
+        {/* Empty Favorites State */}
+        {(view === 'favorites' && saved.length === 0) && (
+          <div className="empty-state">
+             <h3>No saved articles.</h3>
+             <p>Bookmark articles to read them here later!</p>
+          </div>
+        )}
+
+        {/* ARTICLE LIST */}
         {(view === 'home' ? articles : saved).map((article, index) => {
-          
-          // ⚠️ CHANGE 3: Switched from 'article.urlToImage' to 'article.image'
+          // Skip invalid articles
           if (!article.image) return null 
           
           const isSaved = saved.some(item => item.title === article.title)
 
           return (
             <div key={index} className="news-card">
-              {/* ⚠️ CHANGE 3: Image source must use the new field name */}
-              <img src={article.image} alt="News" /> 
+              <div className="image-container">
+                 {/* ⚡ LAZY LOADING APPLIED HERE */}
+                 <img 
+                    src={article.image} 
+                    alt={article.title} 
+                    loading="lazy"      /* Only load when scrolled into view */
+                    decoding="async"    /* Decode image off the main thread */
+                 />
+                 <span className="source-tag">{article.source.name}</span>
+              </div>
+              
               <div className="card-content">
-                <h3>{article.title}</h3>
-                <button 
-                  className="save-btn"
-                  onClick={() => toggleSave(article)}
-                  style={{ backgroundColor: isSaved ? '#e74c3c' : '#bdc3c7', color: 'white' }}
-                >
-                  {isSaved ? "Remove ❤️" : "Save 🤍"}
-                </button>
-                <a href={article.url} target="_blank" rel="noopener noreferrer">Read More</a>
+                <h3 title={article.title}>{article.title}</h3>
+                
+                <div className="card-actions">
+                  <a href={article.url} target="_blank" rel="noopener noreferrer" className="read-more">
+                    Read Story →
+                  </a>
+                  <button 
+                    className={`save-btn ${isSaved ? 'saved' : ''}`}
+                    onClick={() => toggleSave(article)}
+                  >
+                    {isSaved ? "❤️ Saved" : "🤍 Save"}
+                  </button>
+                </div>
               </div>
             </div>
           )
         })}
-      </div>
+      </main>
     </div>
   )
 }
