@@ -3,13 +3,12 @@ import { initializeApp } from "firebase/app";
 import { getMessaging, getToken, onMessage } from "firebase/messaging";
 
 const firebaseConfig = {
-  // Your same keys as before
-  apiKey: "AIzaSyDAPmaieN8faPiFMIH73_pb0mNwnqt8I-o",
-  authDomain: "newsproject-da7ae.firebaseapp.com",
-  projectId: "newsproject-da7ae",
-  storageBucket: "newsproject-da7ae.firebasestorage.app",
-  messagingSenderId: "87642839332",
-  appId: "1:87642839332:web:204b2e30e1267e24d2fbb1",
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID,
 };
 
 const app = initializeApp(firebaseConfig);
@@ -34,8 +33,7 @@ export const requestPermission = async () => {
 
       // 3. NOW it is safe to get the token
       const token = await getToken(messaging, {
-        vapidKey:
-          "BNOdC6jQm-FxPlDXH4zvN6umkbt5U9nWIVWMj4hNPEri6bv_sz0kfvFPeKhMthqmWyabz_7V7aF9M_JsZ0Eg9fU",
+        vapidKey: import.meta.env.VITE_FIREBASE_VAPID_KEY,
         serviceWorkerRegistration: registration,
       });
 

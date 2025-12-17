@@ -4,7 +4,8 @@ import './App.css'
 
 // --- CONFIGURATION ---
 // 1. API KEY: Uses the environment variable if available, otherwise falls back to the hardcoded key.
-const API_KEY = import.meta.env.VITE_GNEWS_KEY || "c96288f39eb6e6a4a6ca641da8973572";
+const API_KEY = import.meta.env.VITE_GNEWS_KEY;
+
 
 // 2. BASE URL LOGIC: 
 // If running on Localhost, use the full URL directly.
